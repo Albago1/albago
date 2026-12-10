@@ -17,9 +17,11 @@ import PhotoLightbox from '@/components/events/PhotoLightbox'
 import { useLanguage } from '@/lib/i18n/LanguageProvider'
 import type { Language } from '@/lib/i18n/config'
 import { isOwnImage } from '@/lib/ownImage'
+import { asWaLang } from '@/lib/seats/whatsapp'
 import {
   formatEuro,
   formatShowcaseDate,
+  kidsLine,
   type EventShowcase,
   type ShowcaseArtist,
   type ShowcaseRole,
@@ -33,7 +35,8 @@ import {
 
 type Copy = {
   evening: string
-  highlights: Array<{ title: string; sub: (s: EventShowcase) => string }>
+  /** kids = the children's price line ("Kids 6–10: €25, food included"), if any. */
+  highlights: Array<{ title: string; sub: (s: EventShowcase, kids: string | null) => string }>
   onStage: string
   live: string
   roles: Record<ShowcaseRole, string>
@@ -44,15 +47,18 @@ type Copy = {
   stubDate: string
   stubVenue: string
   stubEntry: string
-  entryLine: (price: string, age: number) => string
+  entryLine: (price: string, withMeal: boolean) => string
 }
 
 const COPY: Record<Language, Copy> = {
   en: {
     evening: 'The evening',
     highlights: [
-      { title: 'Family atmosphere', sub: (s) => `Kids ${s.admission.kidsFreeUpToAge} & under get in free` },
-      { title: 'Menu & food', sub: () => 'A plate and a drink included' },
+      { title: 'Family atmosphere', sub: (_, kids) => kids ?? 'For the whole family' },
+      {
+        title: 'Menu & food',
+        sub: (s) => (s.admission.includes.includes('drink') ? 'A plate and a drink included' : 'Food included in the ticket'),
+      },
       { title: 'Live Albanian music', sub: (s) => (s.ensemble ? `Plus folk dance by ${s.ensemble}` : 'All night long') },
     ],
     onStage: 'On stage',
@@ -65,13 +71,16 @@ const COPY: Record<Language, Copy> = {
     stubDate: 'When',
     stubVenue: 'Where',
     stubEntry: 'Entry',
-    entryLine: (p, a) => `${p} per person · kids ${a} & under free`,
+    entryLine: (p, meal) => `${p} per person${meal ? ', food included' : ''}`,
   },
   sq: {
     evening: 'Mbrëmja',
     highlights: [
-      { title: 'Ambient familjar', sub: (s) => `Fëmijët deri ${s.admission.kidsFreeUpToAge} vjeç hyjnë falas` },
-      { title: 'Me menu & ushqim', sub: () => 'Një pjatë dhe një pije të përfshira' },
+      { title: 'Ambient familjar', sub: (_, kids) => kids ?? 'Për gjithë familjen' },
+      {
+        title: 'Me menu & ushqim',
+        sub: (s) => (s.admission.includes.includes('drink') ? 'Një pjatë dhe një pije të përfshira' : 'Ushqimi përfshihet në hyrje'),
+      },
       { title: 'Muzikë shqiptare live', sub: (s) => (s.ensemble ? `Dhe valle nga ${s.ensemble}` : 'Gjithë natën') },
     ],
     onStage: 'Në skenë',
@@ -84,13 +93,16 @@ const COPY: Record<Language, Copy> = {
     stubDate: 'Kur',
     stubVenue: 'Ku',
     stubEntry: 'Hyrja',
-    entryLine: (p, a) => `${p} për person · fëmijët deri ${a} vjeç falas`,
+    entryLine: (p, meal) => `${p} për person${meal ? ', me ushqim' : ''}`,
   },
   de: {
     evening: 'Der Abend',
     highlights: [
-      { title: 'Familiäre Atmosphäre', sub: (s) => `Kinder bis ${s.admission.kidsFreeUpToAge} Jahre haben freien Eintritt` },
-      { title: 'Mit Menü & Essen', sub: () => 'Ein Teller und ein Getränk inklusive' },
+      { title: 'Familiäre Atmosphäre', sub: (_, kids) => kids ?? 'Für die ganze Familie' },
+      {
+        title: 'Mit Menü & Essen',
+        sub: (s) => (s.admission.includes.includes('drink') ? 'Ein Teller und ein Getränk inklusive' : 'Essen ist im Eintritt inklusive'),
+      },
       { title: 'Albanische Live-Musik', sub: (s) => (s.ensemble ? `Dazu Volkstanz von ${s.ensemble}` : 'Die ganze Nacht') },
     ],
     onStage: 'Auf der Bühne',
@@ -103,13 +115,16 @@ const COPY: Record<Language, Copy> = {
     stubDate: 'Wann',
     stubVenue: 'Wo',
     stubEntry: 'Eintritt',
-    entryLine: (p, a) => `${p} pro Person · Kinder bis ${a} frei`,
+    entryLine: (p, meal) => `${p} pro Person${meal ? ', mit Essen' : ''}`,
   },
   es: {
     evening: 'La noche',
     highlights: [
-      { title: 'Ambiente familiar', sub: (s) => `Niños hasta ${s.admission.kidsFreeUpToAge} años entran gratis` },
-      { title: 'Con menú y comida', sub: () => 'Un plato y una bebida incluidos' },
+      { title: 'Ambiente familiar', sub: (_, kids) => kids ?? 'Para toda la familia' },
+      {
+        title: 'Con menú y comida',
+        sub: (s) => (s.admission.includes.includes('drink') ? 'Un plato y una bebida incluidos' : 'La comida está incluida en la entrada'),
+      },
       { title: 'Música albanesa en directo', sub: (s) => (s.ensemble ? `Y danza folclórica de ${s.ensemble}` : 'Toda la noche') },
     ],
     onStage: 'En el escenario',
@@ -122,7 +137,7 @@ const COPY: Record<Language, Copy> = {
     stubDate: 'Cuándo',
     stubVenue: 'Dónde',
     stubEntry: 'Entrada',
-    entryLine: (p, a) => `${p} por persona · niños hasta ${a} gratis`,
+    entryLine: (p, meal) => `${p} por persona${meal ? ', con comida' : ''}`,
   },
 }
 
@@ -150,7 +165,10 @@ export default function ShowcaseLineup({ showcase, date, time, address, title }:
   const [posterOpen, setPosterOpen] = useState<number | null>(null)
 
   const dateLabel = formatShowcaseDate(date, lang, true)
-  const price = formatEuro(showcase.admission.priceCents, lang === 'en' ? 'en-GB' : 'de-DE')
+  const locale = lang === 'en' ? 'en-GB' : 'de-DE'
+  const price = formatEuro(showcase.admission.priceCents, locale)
+  const { kids, includes } = showcase.admission
+  const kidsText = kids ? kidsLine(kids, asWaLang(lang), locale) : null
 
   return (
     <div className="mt-12 space-y-14">
@@ -172,7 +190,7 @@ export default function ShowcaseLineup({ showcase, date, time, address, title }:
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-white">{h.title}</p>
-                  <p className="mt-0.5 text-xs leading-5 text-white/55">{h.sub(showcase)}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-white/55">{h.sub(showcase, kidsText)}</p>
                 </div>
               </div>
             )
@@ -276,7 +294,8 @@ export default function ShowcaseLineup({ showcase, date, time, address, title }:
                 {address && <span className="block text-xs font-normal text-white/50">{address}</span>}
               </StubRow>
               <StubRow icon={<Ticket className="h-4 w-4" />} label={c.stubEntry}>
-                {c.entryLine(price, showcase.admission.kidsFreeUpToAge)}
+                {c.entryLine(price, includes.includes('meal'))}
+                {kidsText && <span className="block text-xs font-normal text-white/50">{kidsText}</span>}
               </StubRow>
             </dl>
           </div>

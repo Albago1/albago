@@ -16,6 +16,7 @@ import { WhatsAppGlyph } from '@/components/icons/BrandGlyphs'
 import {
   formatEuro,
   formatShowcaseDate,
+  kidsLabel,
   reservationWhatsAppHref,
   telHref,
   type EventShowcase,
@@ -33,7 +34,6 @@ type Copy = {
   meal: string
   drink: string
   included: string
-  kids: (age: number) => string
   free: string
   reserveTitle: string
   reserveWa: string
@@ -45,10 +45,9 @@ const COPY: Record<Language, Copy> = {
   en: {
     kicker: 'Dinner & live show',
     perPerson: 'per person',
-    meal: '1 plate of food',
+    meal: 'Food',
     drink: '1 drink',
     included: 'Included',
-    kids: (a) => `Kids ${a} & under`,
     free: 'Free entry',
     reserveTitle: 'Reserve with the organizer',
     reserveWa: 'Reserve on WhatsApp',
@@ -58,10 +57,9 @@ const COPY: Record<Language, Copy> = {
   sq: {
     kicker: 'Darkë & show live',
     perPerson: 'për person',
-    meal: '1 pjatë me ushqim',
+    meal: 'Ushqimi',
     drink: '1 pije',
     included: 'Përfshirë',
-    kids: (a) => `Fëmijët deri ${a} vjeç`,
     free: 'Hyrje falas',
     reserveTitle: 'Rezervo te organizatori',
     reserveWa: 'Rezervo në WhatsApp',
@@ -71,10 +69,9 @@ const COPY: Record<Language, Copy> = {
   de: {
     kicker: 'Dinner & Live-Show',
     perPerson: 'pro Person',
-    meal: '1 Teller Essen',
+    meal: 'Essen',
     drink: '1 Getränk',
     included: 'Inklusive',
-    kids: (a) => `Kinder bis ${a} Jahre`,
     free: 'Eintritt frei',
     reserveTitle: 'Beim Veranstalter reservieren',
     reserveWa: 'Per WhatsApp reservieren',
@@ -84,10 +81,9 @@ const COPY: Record<Language, Copy> = {
   es: {
     kicker: 'Cena y show en directo',
     perPerson: 'por persona',
-    meal: '1 plato de comida',
+    meal: 'Comida',
     drink: '1 bebida',
     included: 'Incluido',
-    kids: (a) => `Niños hasta ${a} años`,
     free: 'Entrada gratis',
     reserveTitle: 'Reserva con el organizador',
     reserveWa: 'Reservar por WhatsApp',
@@ -120,8 +116,9 @@ export default function ShowcaseReserve({ showcase, date, time, socials, city, c
   const lang: Language = hydrated ? language : 'en'
   const c = COPY[lang]
 
-  const { priceCents, kidsFreeUpToAge, includes } = showcase.admission
-  const each = formatEuro(priceCents, lang === 'en' ? 'en-GB' : 'de-DE')
+  const { priceCents, kids, includes } = showcase.admission
+  const locale = lang === 'en' ? 'en-GB' : 'de-DE'
+  const each = formatEuro(priceCents, locale)
   const when = `${formatShowcaseDate(date, asWaLang(lang))}, ${time.slice(0, 5)}`
   const waHref = reservationWhatsAppHref(showcase, asWaLang(lang), when)
   const known = showcaseSocials(socials)
@@ -161,12 +158,14 @@ export default function ShowcaseReserve({ showcase, date, time, socials, city, c
         {includes.includes('drink') && (
           <IncludedRow icon={<CupSoda className="h-4 w-4" />} label={c.drink} badge={c.included} />
         )}
-        <IncludedRow
-          icon={<Baby className="h-4 w-4" />}
-          label={c.kids(kidsFreeUpToAge)}
-          badge={c.free}
-          strong
-        />
+        {kids && (
+          <IncludedRow
+            icon={<Baby className="h-4 w-4" />}
+            label={kidsLabel(kids, asWaLang(lang))}
+            badge={kids.priceCents === 0 ? c.free : formatEuro(kids.priceCents, locale)}
+            tone={kids.priceCents === 0 ? 'free' : 'price'}
+          />
+        )}
       </ul>
 
       <p className="relative mt-6 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">
@@ -228,12 +227,13 @@ function IncludedRow({
   icon,
   label,
   badge,
-  strong,
+  tone = 'plain',
 }: {
   icon: React.ReactNode
   label: string
   badge: string
-  strong?: boolean
+  /** free = the festive green badge; price = a price tag ("25 €"). */
+  tone?: 'plain' | 'free' | 'price'
 }) {
   return (
     <li className="flex items-center gap-3">
@@ -242,10 +242,12 @@ function IncludedRow({
       </span>
       <span className="min-w-0 flex-1 text-sm font-medium text-white/85">{label}</span>
       <span
-        className={`flex-shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] ${
-          strong
-            ? 'showcase-free-badge ring-1 ring-emerald-400/30'
-            : 'bg-white/[0.06] text-white/60'
+        className={`flex-shrink-0 rounded-full px-2.5 py-1 font-bold ${
+          tone === 'price'
+            ? 'bg-flame-500/20 text-xs tabular-nums text-white ring-1 ring-flame-400/35'
+            : tone === 'free'
+              ? 'showcase-free-badge text-[10px] uppercase tracking-[0.12em] ring-1 ring-emerald-400/30'
+              : 'bg-white/[0.06] text-[10px] uppercase tracking-[0.12em] text-white/60'
         }`}
       >
         {badge}

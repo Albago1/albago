@@ -3,6 +3,8 @@ import {
   SHOWCASES,
   formatEuro,
   formatShowcaseDate,
+  kidsLabel,
+  kidsLine,
   questionWhatsAppHref,
   reservationMessage,
   reservationWhatsAppHref,
@@ -15,8 +17,9 @@ const xmas = showcaseForEvent('33ed35f3-7c45-44ff-9845-a6d5b8c04938')!
 describe('event showcase', () => {
   it('finds the Christmas night by event id, and nothing for other events', () => {
     expect(xmas.name).toBe('Merry Christmas Berlin')
-    expect(xmas.admission.priceCents).toBe(6000)
-    expect(xmas.admission.kidsFreeUpToAge).toBe(8)
+    expect(xmas.admission.priceCents).toBe(5000)
+    expect(xmas.admission.includes).toEqual(['meal'])
+    expect(xmas.admission.kids).toEqual({ fromAge: 6, toAge: 10, priceCents: 2500, withMeal: true })
     expect(xmas.organizerLogo).toMatch(/adhr-logo\.png$/)
     expect(showcaseForEvent('00000000-0000-0000-0000-000000000000')).toBeNull()
   })
@@ -30,6 +33,18 @@ describe('event showcase', () => {
     expect(formatEuro(6000, 'en-GB')).toBe('€60')
     expect(formatEuro(12000, 'de-DE')).toBe('120 €')
     expect(formatEuro(1250, 'de-DE')).toBe('12,50 €')
+  })
+
+  it('writes the children\'s price in every language', () => {
+    const kids = xmas.admission.kids!
+    expect(kidsLine(kids, 'en', 'en-GB')).toBe('Kids 6–10: €25, food included')
+    expect(kidsLine(kids, 'sq', 'de-DE')).toBe('Fëmijët 6–10 vjeç: 25 €, me ushqim')
+    expect(kidsLine(kids, 'de', 'de-DE')).toBe('Kinder 6–10 Jahre: 25 €, mit Essen')
+    expect(kidsLine(kids, 'es', 'de-DE')).toBe('Niños de 6 a 10 años: 25 €, con comida')
+    expect(kidsLabel(kids, 'en')).toBe('Kids 6–10, food included')
+    // The old shape still reads right: free entry up to an age.
+    expect(kidsLine({ toAge: 8, priceCents: 0 }, 'en', 'en-GB')).toBe('Kids 8 & under: free')
+    expect(kidsLine({ toAge: 8, priceCents: 0 }, 'sq', 'de-DE')).toBe('Fëmijët deri 8 vjeç: falas')
   })
 
   it('writes an Albanian reservation request with blanks for party size and name', () => {
