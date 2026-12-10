@@ -19,6 +19,18 @@ export type ShowcaseArtist = {
 
 export type ShowcaseInclude = 'meal' | 'drink'
 
+/** The children's price: "Kids 6–10: €25, food included" or "Kids 8 & under: free". */
+export type ShowcaseKids = {
+  /** Youngest age the price is for; leave out for "N & under". */
+  fromAge?: number
+  /** Oldest age the price is for (inclusive). */
+  toAge: number
+  /** 0 = free entry. */
+  priceCents: number
+  /** The children's ticket includes food too. */
+  withMeal?: boolean
+}
+
 export type EventShowcase = {
   eventId: string
   theme: 'christmas'
@@ -37,9 +49,8 @@ export type EventShowcase = {
   admission: {
     priceCents: number
     currency: 'EUR'
-    /** Children up to and including this age get in free. */
-    kidsFreeUpToAge: number
     includes: ShowcaseInclude[]
+    kids?: ShowcaseKids
   }
   /** The organizer's public reservation line (international format). */
   reservationPhone: string
@@ -75,11 +86,13 @@ export const SHOWCASES: EventShowcase[] = [
       { name: 'Denis Fejza', role: 'keyboard', photo: `${ADHR_XMAS_MEDIA}/denis.jpg` },
     ],
     ensemble: 'Ansambli Shqiponja Berlin',
+    // Prices lowered by ADHR on 10 Dec 2026 (was €60 with a plate + a drink,
+    // kids 8 & under free). Nothing was said about a drink or under-6s.
     admission: {
-      priceCents: 6000,
+      priceCents: 5000,
       currency: 'EUR',
-      kidsFreeUpToAge: 8,
-      includes: ['meal', 'drink'],
+      includes: ['meal'],
+      kids: { fromAge: 6, toAge: 10, priceCents: 2500, withMeal: true },
     },
     reservationPhone: '+49 176 64016246',
     whatsapp: true,
@@ -122,6 +135,42 @@ export function formatEuro(cents: number, locale = 'de-DE'): string {
     maximumFractionDigits: 2,
   })
   return locale.startsWith('en') ? `€${number}` : `${number} €`
+}
+
+const KIDS_WORDS: Record<WaLang, { who: (k: ShowcaseKids) => string; free: string; food: string }> = {
+  en: {
+    who: (k) => (k.fromAge ? `Kids ${k.fromAge}–${k.toAge}` : `Kids ${k.toAge} & under`),
+    free: 'free',
+    food: 'food included',
+  },
+  sq: {
+    who: (k) => (k.fromAge ? `Fëmijët ${k.fromAge}–${k.toAge} vjeç` : `Fëmijët deri ${k.toAge} vjeç`),
+    free: 'falas',
+    food: 'me ushqim',
+  },
+  de: {
+    who: (k) => (k.fromAge ? `Kinder ${k.fromAge}–${k.toAge} Jahre` : `Kinder bis ${k.toAge} Jahre`),
+    free: 'frei',
+    food: 'mit Essen',
+  },
+  es: {
+    who: (k) => (k.fromAge ? `Niños de ${k.fromAge} a ${k.toAge} años` : `Niños hasta ${k.toAge} años`),
+    free: 'gratis',
+    food: 'con comida',
+  },
+}
+
+/** "Kids 6–10, food included" — the children's row label (the price goes beside it). */
+export function kidsLabel(k: ShowcaseKids, lang: WaLang): string {
+  const w = KIDS_WORDS[lang]
+  return k.withMeal ? `${w.who(k)}, ${w.food}` : w.who(k)
+}
+
+/** "Kids 6–10: €25, food included" / "Kids 8 & under: free" — one line. */
+export function kidsLine(k: ShowcaseKids, lang: WaLang, locale: string): string {
+  const w = KIDS_WORDS[lang]
+  if (k.priceCents === 0) return `${w.who(k)}: ${w.free}`
+  return `${w.who(k)}: ${formatEuro(k.priceCents, locale)}${k.withMeal ? `, ${w.food}` : ''}`
 }
 
 type MessageWords = {
